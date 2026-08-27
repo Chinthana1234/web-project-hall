@@ -58,26 +58,54 @@ export async function verifyOTP(email, code) {
   return generateTokenSet(user);
 }
 
-export async function signupWithPassword(email, password, roleId = 3) {
+export async function signupWithPassword(profileData) {
+  let email, password, username, name, contact_number, organization_name, role_id;
+
+  if (typeof profileData === 'object' && profileData !== null) {
+    ({ email, password, username, name, contact_number, organization_name, role_id = 2 } = profileData);
+  } else {
+    email = arguments[0];
+    password = arguments[1];
+    role_id = arguments[2] || 2;
+  }
+
   if (!email || !email.includes('@')) throw new Error('Invalid email address');
   if (!password || password.length < 6) throw new Error('Password must be at least 6 characters long');
 
-  const user = await db('users').where({ email }).first();
-  
+  const formattedUsername = username?.trim() || email.split('@')[0];
+
+  const user = await db('users').where({ email }).orWhere({ username: formattedUsername }).first();
+
   if (user) {
-    if (!user.password_hash) {
+    if (user.email === email && !user.password_hash) {
       const pHash = hashPassword(password);
       const [updatedUser] = await db('users')
         .where({ id: user.id })
-        .update({ password_hash: pHash })
+        .update({
+          password_hash: pHash,
+          username: formattedUsername,
+          name: name?.trim() || user.name,
+          contact_number: contact_number?.trim() || user.contact_number,
+          organization_name: organization_name?.trim() || user.organization_name,
+        })
         .returning('*');
       return generateTokenSet(updatedUser);
     }
-    throw new Error('Email address is already registered');
+    throw new Error('Email address or username is already registered');
   }
 
   const pHash = hashPassword(password);
-  const [newUser] = await db('users').insert({ email, password_hash: pHash, role_id: roleId }).returning('*');
+  const [newUser] = await db('users')
+    .insert({
+      email,
+      username: formattedUsername,
+      name: name?.trim() || formattedUsername,
+      contact_number: contact_number?.trim() || null,
+      organization_name: organization_name?.trim() || null,
+      password_hash: pHash,
+      role_id: parseInt(role_id, 10),
+    })
+    .returning('*');
 
   return generateTokenSet(newUser);
 }
@@ -85,15 +113,15 @@ export async function signupWithPassword(email, password, roleId = 3) {
 export async function loginWithPassword(email, password) {
   if (!email || !password) throw new Error('Email and password are required');
 
-  const user = await db('users').where({ email }).first();
-  if (!user) throw new Error('Invalid email or password');
-  
+  const user = await db('users').where({ email }).orWhere({ username: email }).first();
+  if (!user) throw new Error('Invalid credentials');
+
   if (!user.password_hash) {
     throw new Error('This account was created without a password. Please log in using Magic OTP.');
   }
 
   const isValid = verifyPassword(password, user.password_hash);
-  if (!isValid) throw new Error('Invalid email or password');
+  if (!isValid) throw new Error('Invalid credentials');
 
   return generateTokenSet(user);
 }
@@ -134,10 +162,18 @@ async function getUserRolesAndPermissions(userId) {
     .leftJoin('roles as r', 'u.role_id', 'r.id')
     .leftJoin('role_permissions as rp', 'r.id', 'rp.role_id')
     .leftJoin('permissions as p', 'rp.permission_id', 'p.id')
-    .select('u.email', 'r.name as role_name')
+    .select(
+      'u.id',
+      'u.email',
+      'u.username',
+      'u.name',
+      'u.contact_number',
+      'u.organization_name',
+      'r.name as role_name'
+    )
     .select(db.raw(`COALESCE(ARRAY_AGG(p.name) FILTER (WHERE p.name IS NOT NULL), '{}') as permissions`))
     .where('u.id', userId)
-    .groupBy('u.id', 'u.email', 'r.name')
+    .groupBy('u.id', 'u.email', 'u.username', 'u.name', 'u.contact_number', 'u.organization_name', 'r.name')
     .first();
 
   return result || null;
@@ -146,7 +182,11 @@ async function getUserRolesAndPermissions(userId) {
 export async function generateTokenSet(user) {
   const payload = await getUserRolesAndPermissions(user.id);
   const permissions = payload ? payload.permissions : [];
-  const role = payload ? payload.role_name : 'student';
+  const role = payload ? payload.role_name : 'stall_vendor';
+  const username = user.username || payload?.username || user.email.split('@')[0];
+  const name = user.name || payload?.name || username;
+  const contact_number = user.contact_number || payload?.contact_number || null;
+  const organization_name = user.organization_name || payload?.organization_name || null;
 
   const jwtOptions = {
     algorithm: 'RS256',
@@ -159,6 +199,10 @@ export async function generateTokenSet(user) {
   const accessTokenClaims = {
     sub: String(user.id),
     email: user.email,
+    username: username,
+    name: name,
+    contact_number: contact_number,
+    organization_name: organization_name,
     role: role,
     permissions: permissions,
   };
@@ -168,6 +212,11 @@ export async function generateTokenSet(user) {
     sub: String(user.id),
     email: user.email,
     email_verified: true,
+    username: username,
+    name: name,
+    contact_number: contact_number,
+    organization_name: organization_name,
+    role: role,
   };
   const idToken = jwt.sign(idTokenClaims, keys.privateKey, jwtOptions);
 
@@ -177,7 +226,7 @@ export async function generateTokenSet(user) {
   await db('refresh_tokens').insert({
     token: refreshTokenString,
     user_id: user.id,
-    expires_at: refreshTokenExpiry
+    expires_at: refreshTokenExpiry,
   });
 
   return {
@@ -188,3 +237,4 @@ export async function generateTokenSet(user) {
     id_token: idToken,
   };
 }
+
