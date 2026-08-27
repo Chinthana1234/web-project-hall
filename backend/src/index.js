@@ -23,6 +23,7 @@ import {
 import { authenticateToken } from './middleware.js';
 
 // Route modules
+import reservationsRouter from './routes/reservations.js';
 import projectsRouter from './routes/projects.js';
 import usersRouter    from './routes/users.js';
 import adminRouter    from './routes/admin.js';
@@ -43,8 +44,17 @@ if (!fs.existsSync(UPLOADS_DIR)) {
 }
 
 // ----------------------------------------------------------------
-// Core Middleware
+// Core Security & Middleware
 // ----------------------------------------------------------------
+app.use((_req, res, next) => {
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:;");
+  next();
+});
+
 app.use(cors({ origin: FRONTEND_URL, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
@@ -136,7 +146,7 @@ app.post('/api/auth/otp/verify', async (req, res) => {
 
 app.post('/api/auth/signup', async (req, res) => {
   try {
-    const tokens = await signupWithPassword(req.body.email, req.body.password, req.body.role_id || 3);
+    const tokens = await signupWithPassword(req.body);
     setAuthCookies(res, tokens);
     res.status(201).json({ message: 'Signup successful' });
   } catch (e) {
@@ -231,7 +241,16 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
       .leftJoin('roles as r', 'u.role_id', 'r.id')
       .leftJoin('role_permissions as rp', 'r.id', 'rp.role_id')
       .leftJoin('permissions as p', 'rp.permission_id', 'p.id')
-      .select('u.id', 'u.email', 'u.name', 'u.avatar_url', 'r.name as role')
+      .select(
+        'u.id',
+        'u.email',
+        'u.username',
+        'u.name',
+        'u.contact_number',
+        'u.organization_name',
+        'u.avatar_url',
+        'r.name as role'
+      )
       .select(db.raw(`COALESCE(ARRAY_AGG(p.name) FILTER (WHERE p.name IS NOT NULL), '{}') as permissions`))
       .where('u.id', parseInt(req.user.sub, 10))
       .groupBy('u.id', 'r.name')
@@ -247,9 +266,10 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 // ----------------------------------------------------------------
 // Feature Routers
 // ----------------------------------------------------------------
-app.use('/api/projects', projectsRouter);
-app.use('/api/users',    usersRouter);
-app.use('/api/admin',    adminRouter);
+app.use('/api/reservations', reservationsRouter);
+app.use('/api/projects',     projectsRouter);
+app.use('/api/users',        usersRouter);
+app.use('/api/admin',        adminRouter);
 
 // ----------------------------------------------------------------
 // Start
