@@ -4,6 +4,8 @@ import ProjectsFeed from './ProjectsFeed';
 import StudentProfile from './StudentProfile';
 import AdminPanel from './AdminPanel';
 import NotificationsPanel from './NotificationsPanel';
+import StallReservationPanel from './StallReservationPanel';
+import UserProfileModal from './UserProfileModal';
 import api from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
@@ -13,6 +15,7 @@ export default function Dashboard() {
   const [selectedAuthor, setSelectedAuthor] = useState(null);
   const [notifs, setNotifs] = useState([]);
   const [notifsOpen, setNotifsOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const fetchNotifs = async () => {
     try {
@@ -37,7 +40,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     fetchNotifs();
-    const interval = setInterval(fetchNotifs, 15000); // Check every 15s
+    const interval = setInterval(fetchNotifs, 15000);
     return () => clearInterval(interval);
   }, []);
 
@@ -50,14 +53,23 @@ export default function Dashboard() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <Header currentTab={tab} setCurrentTab={setTab} onOpenNotifications={() => setNotifsOpen(true)} unreadCount={unreadCount} />
+      <Header
+        currentTab={tab}
+        setCurrentTab={setTab}
+        onOpenNotifications={() => setNotifsOpen(true)}
+        onOpenProfileModal={() => setProfileModalOpen(true)}
+        unreadCount={unreadCount}
+      />
 
       <main className="mx-auto w-full max-w-7xl grow px-4 py-8 sm:px-6 lg:px-8">
+        {tab === 'reservations' && <StallReservationPanel />}
         {tab === 'feed' && <ProjectsFeed onSelectAuthor={selectAuthor} />}
         {tab === 'my-profile' && <StudentProfile userId={userProfile.id} onSelectAuthor={selectAuthor} />}
         {tab === 'profile-view' && <StudentProfile userId={selectedAuthor} onSelectAuthor={selectAuthor} />}
         {tab === 'admin' && <AdminPanel onSelectAuthor={selectAuthor} />}
       </main>
+
+      <UserProfileModal isOpen={profileModalOpen} onClose={() => setProfileModalOpen(false)} />
 
       <NotificationsPanel
         open={notifsOpen}
@@ -69,3 +81,4 @@ export default function Dashboard() {
     </div>
   );
 }
+

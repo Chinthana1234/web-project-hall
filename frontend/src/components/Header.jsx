@@ -2,15 +2,15 @@ import React from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Bell, SignOut, Shield, Folder, User as UserIcon } from '@phosphor-icons/react';
+import { Bell, SignOut, Shield, Folder, User as UserIcon, Storefront, IdentificationCard } from '@phosphor-icons/react';
 
-export default function Header({ currentTab, setCurrentTab, onOpenNotifications, unreadCount }) {
+export default function Header({ currentTab, setCurrentTab, onOpenNotifications, unreadCount, onOpenProfileModal }) {
   const { userProfile, logout } = useAuth();
 
   if (!userProfile) return null;
 
-  const isStudent = userProfile.role === 'student' || userProfile.permissions.includes('projects:create');
-  const isAdmin = userProfile.role === 'admin' || userProfile.permissions.includes('users:manage');
+  const isStudent = userProfile.role === 'student' || userProfile.permissions?.includes('projects:create');
+  const isAdmin = userProfile.role === 'admin' || userProfile.permissions?.includes('users:manage');
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-card/85 backdrop-blur-md">
@@ -31,10 +31,17 @@ export default function Header({ currentTab, setCurrentTab, onOpenNotifications,
                 <Shield size={14} /> Admin
               </Button>
             )}
+            <Button variant={currentTab === 'reservations' ? 'secondary' : 'ghost'} size="sm" onClick={() => setCurrentTab('reservations')} className="gap-1.5 text-xs text-muted-foreground">
+              <Storefront size={14} /> Reservations
+            </Button>
           </nav>
         </div>
 
         <div className="flex items-center gap-4">
+          <Button variant="outline" size="sm" onClick={onOpenProfileModal} className="gap-1 text-xs">
+            <IdentificationCard size={16} /> IdP Profile
+          </Button>
+
           <Button variant="ghost" size="icon" onClick={onOpenNotifications} className="relative h-8 w-8">
             <Bell size={18} />
             {unreadCount > 0 && (
@@ -45,11 +52,11 @@ export default function Header({ currentTab, setCurrentTab, onOpenNotifications,
           </Button>
 
           <div className="flex items-center gap-2.5 pl-2 border-l border-border">
-            <Avatar className="h-7 w-7">
+            <Avatar className="h-7 w-7 cursor-pointer" onClick={onOpenProfileModal}>
               <AvatarImage src={userProfile.avatar_url} alt={userProfile.name} />
               <AvatarFallback className="text-[10px]">{userProfile.name?.slice(0, 2).toUpperCase()}</AvatarFallback>
             </Avatar>
-            <div className="hidden flex-col text-left sm:flex">
+            <div className="hidden flex-col text-left sm:flex cursor-pointer" onClick={onOpenProfileModal}>
               <span className="text-xs font-semibold leading-none">{userProfile.name || userProfile.email}</span>
               <span className="mt-0.5 text-[10px] text-muted-foreground capitalize leading-none">{userProfile.role}</span>
             </div>
@@ -62,3 +69,4 @@ export default function Header({ currentTab, setCurrentTab, onOpenNotifications,
     </header>
   );
 }
+
