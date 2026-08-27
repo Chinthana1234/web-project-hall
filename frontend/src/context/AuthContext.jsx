@@ -23,8 +23,9 @@ export const AuthProvider = ({ children }) => {
     await fetchProfile();
   };
 
-  const signup = async (email, password, role_id) => {
-    await api.post('/api/auth/signup', { email, password, role_id });
+  const signup = async (profileData) => {
+    const payload = typeof profileData === 'object' ? profileData : { email: arguments[0], password: arguments[1], role_id: arguments[2] };
+    await api.post('/api/auth/signup', payload);
     await fetchProfile();
   };
 
