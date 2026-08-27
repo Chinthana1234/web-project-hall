@@ -73,19 +73,51 @@ export const requireRole = (roleName) => {
   };
 };
 
-export const requireProjectOwnership = async (req, res, next) => {
-  const projectId = parseInt(req.params.id, 10);
-  const userId = parseInt(req.user.sub, 10);
+export const requireReservationOwnershipOrOrganizer = async (req, res, next) => {
+  const reservationId = parseInt(req.params.id, 10);
+  const userId = parseInt(req.user?.sub, 10);
+  const userRole = req.user?.role;
+
+  if (isNaN(reservationId)) {
+    return res.status(400).json({ error: 'Invalid reservation ID' });
+  }
 
   try {
-    const own = await db('projects')
-      .where({ id: projectId, created_by: userId })
-      .first('id');
+    const reservation = await db('stall_reservations').where({ id: reservationId }).first();
 
-    if (!own) return res.status(403).json({ error: 'Project not found or you do not own it' });
-    
+    if (!reservation) {
+      return res.status(404).json({ error: 'Stall reservation request not found' });
+    }
+
+    if (userRole === 'exhibition_organizer' || userRole === 'admin') {
+      req.reservation = reservation;
+      return next();
+    }
+
+    if (reservation.vendor_id !== userId) {
+      return res.status(403).json({ error: 'Forbidden: Access control violation (You can only access your own reservations)' });
+    }
+
+    req.reservation = reservation;
     next();
   } catch (err) {
-    res.status(500).json({ error: 'Failed to verify project ownership' });
+    res.status(500).json({ error: 'Failed to verify reservation authorization' });
   }
 };
+
+export const sanitizeInput = (req, _res, next) => {
+  if (req.body && typeof req.body === 'object') {
+    for (const key of Object.keys(req.body)) {
+      if (typeof req.body[key] === 'string') {
+        req.body[key] = req.body[key]
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#x27;')
+          .replace(/\//g, '&#x2F;');
+      }
+    }
+  }
+  next();
+};
+
